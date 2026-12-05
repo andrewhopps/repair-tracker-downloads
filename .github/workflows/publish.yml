@@ -1,0 +1,69 @@
+# Copies each new Repair Tracker version from the public update package (ghcr.io/andrewhopps/repair-tracker-release)
+# into this repository: a release with RepairTracker.exe, plus the latest SETUP.md, docker-compose.yml and .env.example.
+# Runs every hour and needs no tokens or secrets: the package is public, and GITHUB_TOKEN can write to this repository.
+name: Publish new version
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      PACKAGE: ghcr.io/andrewhopps/repair-tracker-release
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oras-project/setup-oras@v1
+
+      - name: Is there a new version?
+        id: check
+        run: |
+          build=$( (oras manifest fetch "$PACKAGE:latest" 2>/dev/null || true) | jq -r '.annotations["org.repairtracker.build"] // empty')
+          if [ -z "$build" ]; then echo "No version found in $PACKAGE yet (is it public?). Nothing to do."; exit 0; fi
+          have=$(cat LATEST 2>/dev/null || echo 0)
+          echo "Newest: $build, this page has: $have"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          if [ "$build" -gt "$have" ]; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Download it
+        if: steps.check.outputs.new == 'true'
+        run: |
+          mkdir -p /tmp/release
+          oras pull "$PACKAGE:${{ steps.check.outputs.build }}" -o /tmp/release
+          ls -la /tmp/release
+          test -s /tmp/release/RepairTracker.exe
+
+      - name: Publish the release
+        if: steps.check.outputs.new == 'true'
+        run: |
+          build=${{ steps.check.outputs.build }}
+          if ! gh release view "v$build" >/dev/null 2>&1; then
+            gh release create "v$build" /tmp/release/RepairTracker.exe \
+              --title "Repair Tracker build $build" \
+              --notes "Download **RepairTracker.exe** below. Already using Repair Tracker? It updates itself; nothing to do." \
+              --latest
+          fi
+
+      - name: Update the guide and setup files
+        if: steps.check.outputs.new == 'true'
+        run: |
+          for f in SETUP.md docker-compose.yml .env.example; do
+            if [ -s "/tmp/release/$f" ]; then cp "/tmp/release/$f" "$f"; fi
+          done
+          echo "${{ steps.check.outputs.build }}" > LATEST
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Build ${{ steps.check.outputs.build }}" || exit 0
+          git push

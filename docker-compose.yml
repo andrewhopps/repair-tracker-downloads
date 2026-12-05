@@ -1,0 +1,90 @@
+# Repair Tracker server.
+#
+# Quickest start, on any computer with Docker:
+#   mkdir repair-tracker && cd repair-tracker
+#   docker run --rm ghcr.io/andrewhopps/repair-tracker-server compose > docker-compose.yml
+#   docker compose up -d
+# then open http://<this computer's address>:8080 in a browser and follow the setup steps.
+# (In Portainer: Stacks > Add stack, paste this file, Deploy.)
+#
+# Nothing has to be changed here. Everything is optional; to change something, make a file called ".env" next to
+# this one with lines like PORT=8090 (see env.example.txt in the guide for the full list).
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: repairtracker
+      POSTGRES_USER: repairtracker
+      # The database isn't reachable from outside this stack, so a fixed password is fine. To use your own, set
+      # POSTGRES_PASSWORD in .env BEFORE the first start (it can't be changed this way afterwards).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-repairtracker}
+      TZ: ${TZ:-}
+    volumes:
+      # The database stays on this computer's own disk (databases don't like network shares).
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U repairtracker -d repairtracker"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  server:
+    image: ${IMAGE:-ghcr.io/andrewhopps/repair-tracker-server:latest}
+    restart: unless-stopped
+    # Runs as root inside the container so it can always write to the photos folder,
+    # whatever user owns it on this computer or a NAS.
+    user: "0:0"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "Host=db;Database=repairtracker;Username=repairtracker;Password=${POSTGRES_PASSWORD:-repairtracker}"
+      # Optional: create the first admin account here instead of on the setup page.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Optional: the time zone (e.g. America/Chicago). Blank = the one picked on the setup page.
+      TZ: ${TZ:-}
+      # Automatic updates, like a game server: on start and every hour. AUTO_UPDATE=false turns them off.
+      AUTO_UPDATE: ${AUTO_UPDATE:-true}
+      UPDATE_CHECK_MINUTES: ${UPDATE_CHECK_MINUTES:-60}
+      # Only for older setups that updated from the private repository; not needed any more.
+      UPDATE_TOKEN: ${UPDATE_TOKEN:-}
+      # AI photo check (optional): an Anthropic API key. Easier: paste it on the setup page or in the desktop app.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      # Photos and library files: a "photos" folder next to this file, unless PHOTOS_PATH points somewhere else
+      # (for example a NAS share mounted on this computer).
+      - ${PHOTOS_PATH:-./photos}:/data
+      # Server versions downloaded by the automatic updates.
+      - server-updates:/updates
+
+  # Every night: a full copy of the database into the backups folder (keeps the last 30 days).
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-repairtracker}
+      TZ: ${TZ:-}
+    volumes:
+      - ${BACKUPS_PATH:-./backups}:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          f=/backups/repairtracker-$$(date +%Y-%m-%d).sql.gz
+          pg_dump -h db -U repairtracker repairtracker | gzip > "$$f.tmp" && mv "$$f.tmp" "$$f" && echo "Saved $$f"
+          find /backups -name 'repairtracker-*.sql.gz' -mtime +30 -delete
+          sleep 86400
+        done
+
+volumes:
+  db-data:
+  server-updates:
