@@ -5,6 +5,8 @@ payments, printed tickets and labels, a schematic library, bench tools (meter re
 optional AI photo check. Use it on one PC, or run a small server so every PC, phone and tablet in your shop shares the
 same jobs.
 
+**Website:** <https://andrewhopps.github.io/repair-tracker-downloads/>
+
 ## Download
 
 **[⬇ RepairTracker-Setup.exe](https://github.com/andrewhopps/repair-tracker-downloads/releases/latest/download/RepairTracker-Setup.exe)**
