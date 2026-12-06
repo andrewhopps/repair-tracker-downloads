@@ -19,7 +19,7 @@ anything.
 That's it. Your jobs and photos are kept in `%LOCALAPPDATA%\RepairTracker` (paste that into Explorer's address bar to
 see them), the app updates itself when it opens, and **Back up…** saves everything into one zip whenever you like.
 
-To share with more PCs later: set up a server (below), then click **Server…** in the app. It signs you in to the new
+To share with more PCs later: set up a server (below), then click **Settings → Server and sign-in** in the app. It signs you in to the new
 server and moves your jobs, customers, parts and photos onto it.
 
 ## Shared server
@@ -79,7 +79,7 @@ On the server's web page, click **Get the Windows app** (or [download it here](h
 **Find my server**, and sign in. Find my server looks for Repair Tracker servers on your network, so you don't need to
 know the address. If it doesn't find yours (some networks block it), type the address, e.g. `192.168.1.50:8080`.
 
-Moving from "this PC only"? Click **Server…** in the app instead, as described above.
+Moving from "this PC only"? Click **Settings → Server and sign-in** in the app instead, as described above.
 
 ### 4. Phones and tablets
 
@@ -89,7 +89,10 @@ jobs, and use the library and bench tools.
 
 ### 5. More people
 
-In the Windows app, **Server…** → add a user for each person (or one per PC). Admins can add users and move data.
+In the Windows app, **Settings → Server and sign-in** → **Add…** a user for each person and pick their role: **Owner** (everything),
+**Technician** (jobs, prices and stock) or **Front desk** (jobs, customers and payments; no deleting, prices or
+settings). Only owners can add people, change settings, see backups and move data. *Shop tools → Activity log* shows who
+changed what.
 
 ## Updates
 
@@ -110,7 +113,7 @@ the lines you want (the full list, with explanations, is in [.env.example](.env.
 | Setting | What it does | Default |
 |---|---|---|
 | `PORT` | The port for the web page and the apps | `8080` |
-| `PHOTOS_PATH` | Where photos and library files go, e.g. a NAS share | `./photos` |
+| `PHOTOS_PATH` | Where photos, library files and the daily backup zips go, e.g. a NAS share | `./photos` |
 | `BACKUPS_PATH` | Where the nightly database copies go | `./backups` |
 | `TZ` | Time zone, e.g. `America/Chicago` | the one picked at setup |
 | `AUTO_UPDATE` | `false` stops automatic updates | `true` |
@@ -146,7 +149,7 @@ add an API key, and it costs a few cents per photo, billed to your own Anthropic
 
 1. Go to [console.anthropic.com](https://console.anthropic.com), sign up, add a little credit under **Billing**, then
    **API keys** → **Create key**. Copy it (it starts with `sk-ant-`).
-2. Paste it on the setup page, or later in the Windows app: **Server…** → **AI photo check** → **Save key**.
+2. Paste it on the setup page, or later in the Windows app: **Settings → Server and sign-in** → **AI photo check** → **Save key**.
 
 The key stays on the server; PCs and phones never see it, and it isn't included in backups. The photo, the device, the
 customer's complaint, your diagnosis notes and any readings that are off are sent to Anthropic; customer names and
@@ -160,21 +163,42 @@ use the server's Tailscale address (e.g. `100.x.y.z:8080`) as the server address
 
 ## Customer status page (needs a public address)
 
-Each job can have a private link (and QR code) the customer opens to see where their repair is up to: *Print ▾ →
+Each job can have a private link (and QR code) the customer opens to see where their repair is up to: *Print and send →
 Customer status link…* in the Windows app, or the **Status link** section on the phone page. The page shows the
 status, dates, warranty and your message; never your notes, readings or parts, and prices only if you tick the box.
 
 Out of the box the link only works **on your own network**. To let customers open it from anywhere, pick one:
 
 - **Tailscale Funnel.** On the server run `sudo tailscale funnel --bg 8080`. Tailscale gives you an
-  `https://<name>.<tailnet>.ts.net` address. Put it in the Windows app under **Settings… → Customer status page**.
+  `https://<name>.<tailnet>.ts.net` address. Put it in the Windows app under **Settings → Shop settings → Customer status page**.
   Funnel makes the whole server reachable at that address (sign-in is still needed for everything except status
   pages), so use strong passwords.
 - **A reverse proxy you already run** (Nginx Proxy Manager, Caddy, Traefik, Cloudflare Tunnel). Forward only paths
-  starting with `/s/` to `http://<server's address>:8080`, with HTTPS. Put the public address in **Settings… →
+  starting with `/s/` to `http://<server's address>:8080`, with HTTPS. Put the public address in **Settings → Shop settings →
   Customer status page**.
 
 Nothing is made public until you set one of these up yourself.
+
+## Texts and emails to customers (optional)
+
+In the Windows app, **Settings → Customer texts and emails…** (owners only). Fill in either or both, then **Send a test**:
+
+- **Email:** your email provider's SMTP settings (server, port 587, user name, password, from address). For Gmail or
+  Outlook use an *app password*, not your normal password.
+- **Texts:** a [Twilio](https://www.twilio.com) account's SID, auth token and the number to send from (Twilio charges a
+  few cents a text).
+
+Then choose which statuses send an update by themselves (Done, by default) and edit the message. Only customers with
+"Send me updates" ticked (by text, email or both) get automatic ones. Passwords and tokens stay on the server and are
+never in backups. Nothing is sent until you set this up.
+
+## Online booking form (optional, needs a public address)
+
+**Settings → Online booking form…** turns on a form at `http://<server>:8080/book` where customers ask for a repair (name,
+contact, device, problem). New requests show as a banner in the app and on the phone page; **Accept** makes the job and
+the customer, **Decline** hides it. Like the status page, it only works from outside your network once you give the
+server a public address (see above; with a reverse proxy, also forward `/book`). It's limited to a few requests an
+hour from each address, to stop spam.
 
 ## Scanning label QR codes with a phone
 
@@ -186,9 +210,13 @@ your network or Tailscale). In the phone page, the **Scan** button reads labels 
 
 - **Database:** a copy is saved every night to the `backups` folder (`repairtracker-YYYY-MM-DD.sql.gz`), keeping 30 days.
 - **Photos and library files:** they're in the `photos` folder; copy it somewhere safe now and then, or use NAS snapshots.
-- **Everything in one zip:** **Back up…** in the Windows app downloads jobs, photos and library files in one file, any time.
+- **Everything in one zip, every day:** the server saves a backup zip (jobs, photos and library files) into
+  `photos/Backups` every day and keeps the newest 7 (change both in **Shop tools → Backups and restore…**). The same window lists them,
+  downloads one, makes one now, or **restores** one with one click (it saves a safety backup first). User accounts
+  and passwords aren't in the zips, so everyone can still sign in after a restore.
+- **Any time:** **Back up…** in the Windows app downloads the same zip to your PC.
 
-Restoring a nightly database copy (this replaces what's in the database now):
+Restoring a nightly database copy by hand (this replaces what's in the database now):
 
 ```bash
 cd repair-tracker
@@ -206,7 +234,7 @@ docker compose start server
   "isn't allowed to write to /data" means the photos folder's permissions (on a NAS: the share's Mapall User).
 - **Find my server finds nothing:** check the PC and server are on the same network, and that the server computer's
   firewall allows port 8080. Typing the address always works.
-- **Forgot the admin password?** Another admin can set it in **Server…**. If you're the only admin:
+- **Forgot the owner's password?** Another owner can set it in **Settings → Server and sign-in**. If you're the only owner:
   `docker compose exec db psql -U repairtracker -c "DELETE FROM Users;"`, then open the web page: it asks you to
   set up an account again (jobs and settings aren't touched; other users need re-adding).
 
