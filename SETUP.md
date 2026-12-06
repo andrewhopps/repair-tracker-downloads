@@ -12,8 +12,10 @@ anything.
 
 ## One PC
 
-1. [Download `RepairTracker.exe`](https://github.com/andrewhopps/repair-tracker-downloads/releases/latest/download/RepairTracker.exe) and double-click it. Nothing else needs installing. (If Windows shows a blue "Windows
-   protected your PC" box, click **More info**, then **Run anyway**. It appears because the app isn't signed.)
+1. [Download `RepairTracker-Setup.exe`](https://github.com/andrewhopps/repair-tracker-downloads/releases/latest/download/RepairTracker-Setup.exe) and open it. It adds Repair Tracker to the Start menu and
+   desktop and asks for your shop's name and logo (both optional). No administrator password needed. (If Windows shows
+   a blue "Windows protected your PC" box, click **More info**, then **Run anyway**. It appears because the app isn't
+   signed.) Rather not install? [`RepairTracker.exe`](https://github.com/andrewhopps/repair-tracker-downloads/releases/latest/download/RepairTracker.exe) runs as it is.
 2. Click **No server? Use this PC only**.
 
 That's it. Your jobs and photos are kept in `%LOCALAPPDATA%\RepairTracker` (paste that into Explorer's address bar to
@@ -75,7 +77,8 @@ You can also do this from the Windows app: it notices a brand-new server and ask
 
 ### 3. Each PC
 
-On the server's web page, click **Get the Windows app** (or [download it here](https://github.com/andrewhopps/repair-tracker-downloads/releases/latest/download/RepairTracker.exe)), open it, click
+[Download the installer](https://github.com/andrewhopps/repair-tracker-downloads/releases/latest/download/RepairTracker-Setup.exe)
+(or click **Get the Windows app** on the server's web page for the plain RepairTracker.exe), open it, click
 **Find my server**, and sign in. Find my server looks for Repair Tracker servers on your network, so you don't need to
 know the address. If it doesn't find yours (some networks block it), type the address, e.g. `192.168.1.50:8080`.
 
