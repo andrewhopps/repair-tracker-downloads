@@ -1,5 +1,6 @@
 # Copies each new Repair Tracker version from the public update package (ghcr.io/andrewhopps/repair-tracker-release)
-# into this repository: a release with RepairTracker.exe, plus the latest SETUP.md, docker-compose.yml and .env.example.
+# into this repository: a release with RepairTracker-Setup.exe (the installer) and RepairTracker.exe, with that version's
+# release notes, plus the latest SETUP.md, docker-compose.yml, .env.example, LICENSE.md, PRIVACY.md and RELEASE-NOTES.md.
 # Runs every hour and needs no tokens or secrets: the package is public, and GITHUB_TOKEN can write to this repository.
 name: Publish new version
 
@@ -29,7 +30,10 @@ jobs:
       - name: Is there a new version?
         id: check
         run: |
-          build=$( (oras manifest fetch "$PACKAGE:latest" 2>/dev/null || true) | jq -r '.annotations["org.repairtracker.build"] // empty')
+          manifest=$( (oras manifest fetch "$PACKAGE:latest" 2>/dev/null || true) )
+          build=$(echo "$manifest" | jq -r '.annotations["org.repairtracker.build"] // empty')
+          version=$(echo "$manifest" | jq -r '.annotations["org.repairtracker.version"] // empty')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           if [ -z "$build" ]; then echo "No version found in $PACKAGE yet (is it public?). Nothing to do."; exit 0; fi
           have=$(cat LATEST 2>/dev/null || echo 0)
           echo "Newest: $build, this page has: $have"
@@ -48,17 +52,36 @@ jobs:
         if: steps.check.outputs.new == 'true'
         run: |
           build=${{ steps.check.outputs.build }}
-          if ! gh release view "v$build" >/dev/null 2>&1; then
-            gh release create "v$build" /tmp/release/RepairTracker.exe \
-              --title "Repair Tracker build $build" \
-              --notes "Download **RepairTracker.exe** below. Already using Repair Tracker? It updates itself; nothing to do." \
-              --latest
-          fi
+          version=${{ steps.check.outputs.version }}
+          if gh release view "v$build" >/dev/null 2>&1; then exit 0; fi
+          files=(/tmp/release/RepairTracker.exe)
+          if [ -s /tmp/release/RepairTracker-Setup.exe ]; then files=(/tmp/release/RepairTracker-Setup.exe "${files[@]}"); fi
+          {
+            if [ -s /tmp/release/RepairTracker-Setup.exe ]; then
+              echo "**New here?** Download **RepairTracker-Setup.exe** below and open it. It adds Repair Tracker to the Start menu and desktop, and asks for your shop's name and logo."
+              echo "Prefer no installer? **RepairTracker.exe** runs as it is."
+            else
+              echo "Download **RepairTracker.exe** below."
+            fi
+            echo
+            echo "**Already using Repair Tracker?** It updates itself; nothing to do."
+            echo
+            # This version's notes from RELEASE-NOTES.md (the section under "## <version>").
+            if [ -n "$version" ] && [ -s /tmp/release/RELEASE-NOTES.md ]; then
+              notes=$(awk -v v="$version" '/^## /{on = ($2 == v || $2 == "v" v); next} on' /tmp/release/RELEASE-NOTES.md)
+              if [ -n "$notes" ]; then echo "## What's new in $version"; echo; echo "$notes"; echo; fi
+            fi
+            echo "[All release notes](RELEASE-NOTES.md) · [License](LICENSE.md) (free for personal use) · [Privacy](PRIVACY.md)" \
+              | sed "s#(\([A-Z-]*\.md\))#(https://github.com/$GITHUB_REPOSITORY/blob/main/\1)#g"
+          } > /tmp/notes.md
+          cat /tmp/notes.md
+          title="Repair Tracker ${version:+$version }(build $build)"
+          gh release create "v$build" "${files[@]}" --title "$title" --notes-file /tmp/notes.md --latest
 
       - name: Update the guide and setup files
         if: steps.check.outputs.new == 'true'
         run: |
-          for f in SETUP.md docker-compose.yml .env.example; do
+          for f in SETUP.md docker-compose.yml .env.example LICENSE.md PRIVACY.md RELEASE-NOTES.md; do
             if [ -s "/tmp/release/$f" ]; then cp "/tmp/release/$f" "$f"; fi
           done
           echo "${{ steps.check.outputs.build }}" > LATEST
